@@ -15,6 +15,19 @@ private fun lines(o: Order): List<Line> {
         list += Line((listOf(title) + extra).filter { it.isNotBlank() }.joinToString("\n"), qty, price)
     }
     shields.forEachIndexed { i, n ->
+        if (i == UV) {
+            var detail = o.text("s$i.d")
+            sizes.forEachIndexed { k, size ->
+                val q = o.num("s$i.q$k")
+                val price = o.num("s$i.p$k")
+                if (q != 0L || price != 0L) {
+                    add("$n - $size", listOf(detail), q, price)
+                    detail = ""
+                }
+            }
+            add(n, listOf(detail), 0, 0)
+            return@forEachIndexed
+        }
         val box = if (o.text("s$i.box") == "1") o.num("s$i.bp") else 0L
         val note = if (o.text("s$i.box") == "1") "With box (Rs $box each, included)" else ""
         add(n, listOf(o.text("s$i.d"), note), o.num("s$i.q"), o.num("s$i.p") + box)

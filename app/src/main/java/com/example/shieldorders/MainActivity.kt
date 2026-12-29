@@ -187,8 +187,17 @@ fun Form(vm: OrderViewModel) {
     shields.forEachIndexed { i, n ->
         Section(n, f.shieldTotal(i)) {
             Key(vm, "s$i.d", "Detail")
-            Key(vm, "s$i.q", "Quantity", true)
-            Key(vm, "s$i.p", "Price (per piece)", true)
+            if (i == UV) {
+                sizes.forEachIndexed { k, size ->
+                    Text(size, fontWeight = FontWeight.Bold)
+                    Key(vm, "s$i.q$k", "$size Quantity", true)
+                    Key(vm, "s$i.p$k", "$size Price (per piece)", true)
+                    Text("$size Amount: Rs ${f.num("s$i.q$k") * f.num("s$i.p$k")}")
+                }
+            } else {
+                Key(vm, "s$i.q", "Quantity", true)
+                Key(vm, "s$i.p", "Price (per piece)", true)
+            }
             if (i == BOX) {
                 Check(vm, "s$i.box", "Box")
                 if (f["s$i.box"] == "1") Key(vm, "s$i.bp", "Box Price (per box)", true)
