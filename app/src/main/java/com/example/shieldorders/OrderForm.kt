@@ -21,8 +21,11 @@ fun Order.shieldTotal(i: Int) =
     num("s$i.q") * (num("s$i.p") + if (text("s$i.box") == "1") num("s$i.bp") else 0L)
 fun Order.medalQty(i: Int) = colors.indices.sumOf { num("m$i.c$it") }
 fun Order.medalTotal(i: Int) = medalQty(i) * num("m$i.p")
-fun Order.total() = shields.indices.sumOf { shieldTotal(it) } + medals.indices.sumOf { medalTotal(it) }
-fun Order.items() = shields.indices.sumOf { num("s$it.q") } + medals.indices.sumOf { medalQty(it) }
+fun Order.extras() = keys.filter { it.startsWith("x") && it.endsWith(".on") }
+    .map { it.drop(1).dropLast(3).toInt() }.sorted()
+fun Order.extraTotal(n: Int) = num("x$n.p") * num("x$n.q")
+fun Order.total() = extras().sumOf { extraTotal(it) } + shields.indices.sumOf { shieldTotal(it) } + medals.indices.sumOf { medalTotal(it) }
+fun Order.items() = extras().sumOf { num("x$it.q") } + shields.indices.sumOf { num("s$it.q") } + medals.indices.sumOf { medalQty(it) }
 fun Order.number() = "SM-" + text("id").padStart(4, '0')
 fun Order.paid() = text("paid") == "1"
 fun date(ms: Long): String = if (ms == 0L) "" else

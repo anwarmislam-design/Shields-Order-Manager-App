@@ -79,13 +79,11 @@ fun Btn(s: String, onClick: () -> Unit) = Button(onClick, Modifier.fillMaxWidth(
 fun Home(vm: OrderViewModel) {
     Title("Shields & Medals Manager")
     val paid = vm.orders.count { it.paid() }
-    listOf("Total Orders" to vm.orders.size.toLong(), "Pending" to (vm.orders.size - paid).toLong(),
-        "Paid" to paid.toLong(), "Total Items" to vm.orders.sumOf { it.items() }).chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pair.forEach { (label, n) ->
-                ElevatedCard(Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp)) { Text(label); Title("$n") }
-                }
+    val pending = vm.orders.count { !it.paid() }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf("Total Orders" to vm.orders.size, "Pending" to pending).forEach { (label, n) ->
+            ElevatedCard(Modifier.weight(1f)) {
+                Column(Modifier.padding(16.dp)) { Text(label); Title("$n") }
             }
         }
     }
@@ -214,6 +212,26 @@ fun Form(vm: OrderViewModel) {
             Text("Total Quantity: ${f.medalQty(i)}")
             Key(vm, "m$i.p", "Price (per piece)", true)
         }
+    }
+    Text("Extra Items", style = MaterialTheme.typography.titleLarge)
+    f.extras().forEach { n ->
+        key(n) {
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Key(vm, "x$n.t", "Title")
+                    Key(vm, "x$n.d", "Description")
+                    Key(vm, "x$n.p", "Price", true)
+                    Key(vm, "x$n.q", "Quantity", true)
+                    Text("Amount: Rs ${f.extraTotal(n)}", fontWeight = FontWeight.Bold)
+                    TextButton({ f.keys.filter { it.startsWith("x$n.") }.forEach { f.remove(it) } }) {
+                        Text("Delete Item", color = Color.Red)
+                    }
+                }
+            }
+        }
+    }
+    OutlinedButton({ f["x${(f.extras().maxOrNull() ?: 0) + 1}.on"] = "1" }, Modifier.fillMaxWidth()) {
+        Text("+ Add Another Item")
     }
     Text("Payment", style = MaterialTheme.typography.titleLarge)
     Title("Total: Rs ${f.total()}")

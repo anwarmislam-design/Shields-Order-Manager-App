@@ -3,75 +3,120 @@ package com.example.shieldorders
 import android.graphics.*
 import android.text.*
 
-private const val NAVY = 0xFF17365D.toInt()
+private const val NAVY = 0xFF002F6C.toInt()
+private const val GRID = 0xFFBBBBBB.toInt()
 
-fun makeSlip(vm: OrderViewModel, o: Order): Bitmap {
-    val pic = Picture()
-    val c = pic.beginRecording(1080, 20000)
-    val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    var y = 50f
-    fun text(s: String, x: Float, w: Int, size: Float, bold: Boolean = false, color: Int = Color.DKGRAY): Int {
-        p.textSize = size; p.color = color
-        p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        val l = StaticLayout.Builder.obtain(s, 0, s.length, p, w).build()
-        c.save(); c.translate(x, y); l.draw(c); c.restore()
-        return l.height
+private class Line(val name: String, val qty: Long, val price: Long)
+
+private fun lines(o: Order): List<Line> {
+    val list = mutableListOf<Line>()
+    fun add(title: String, extra: List<String>, qty: Long, price: Long) {
+        if (qty == 0L && price == 0L && extra.all { it.isBlank() }) return
+        list += Line((listOf(title) + extra).filter { it.isNotBlank() }.joinToString("\n"), qty, price)
     }
-    fun line(s: String, size: Float, x: Float = 60f, w: Int = 960) { y += text(s, x, w, size, true, NAVY) + 8 }
-    fun row(label: String, value: String) {
-        val a = text(label, 60f, 390, 30f)
-        val b = text(value, 470f, 550, 30f, true, Color.BLACK)
-        y += maxOf(a, b) + 12
-    }
-    fun head(s: String) {
-        y += 14
-        p.color = NAVY; c.drawRoundRect(50f, y, 1030f, y + 56, 12f, 12f, p)
-        y += 9; text(s, 70f, 940, 30f, true, Color.WHITE); y += 62
-    }
-    val logo = runCatching {
-        vm.getApplication<android.app.Application>().assets.open("ma_logo.png").use { BitmapFactory.decodeStream(it) }
-    }.getOrNull()
-    val x = if (logo != null) 250f else 60f
-    if (logo != null) c.drawBitmap(logo, null, RectF(60f, y, 220f, y + 140), Paint(Paint.FILTER_BITMAP_FLAG))
-    line(vm.setting("business", "MUGHAL ARTS"), 58f, x, 1020 - x.toInt())
-    line(vm.setting("phone", "03455267175"), 28f, x, 1020 - x.toInt())
-    line(vm.setting("address", "Kiyani Road Rawalpindi"), 28f, x, 1020 - x.toInt())
-    y = maxOf(y, 210f)
-    line("AGREEMENT SLIP", 42f)
-    row("Order Number", o.number())
-    row("Date", date(o.num("date")))
-    head("CUSTOMER INFORMATION")
-    listOf("name" to "Customer Name", "school" to "School Name", "contact" to "Contact", "address" to "Address")
-        .forEach { row(it.second, o.text(it.first)) }
-    fun item(name: String, detail: String, qty: Long, price: Long, total: Long, extra: String) {
-        if (qty == 0L && price == 0L && detail.isBlank() && extra.isBlank()) return
-        line(name, 32f)
-        if (detail.isNotBlank()) row("Detail", detail)
-        if (extra.isNotBlank()) row("Extra", extra)
-        row("$qty x Rs $price", "Rs $total")
-    }
-    head("SHIELDS DETAILS")
     shields.forEachIndexed { i, n ->
-        val box = if (o.text("s$i.box") == "1") "Box: Rs ${o.num("s$i.bp")} each" else ""
-        item(n, o.text("s$i.d"), o.num("s$i.q"), o.num("s$i.p"), o.shieldTotal(i), box)
+        val box = if (o.text("s$i.box") == "1") o.num("s$i.bp") else 0L
+        val note = if (o.text("s$i.box") == "1") "With box (Rs $box each, included)" else ""
+        add(n, listOf(o.text("s$i.d"), note), o.num("s$i.q"), o.num("s$i.p") + box)
     }
-    head("MEDALS DETAILS")
     medals.forEachIndexed { i, n ->
         val cols = colors.indices.filter { o.num("m$i.c$it") > 0 }
             .joinToString { "${colors[it]}: ${o.num("m$i.c$it")}" }
-        item(n, o.text("m$i.d"), o.medalQty(i), o.num("m$i.p"), o.medalTotal(i), cols)
+        add(n, listOf(o.text("m$i.d"), cols), o.medalQty(i), o.num("m$i.p"))
     }
-    head("PAYMENT DETAILS")
-    row("Total Amount", "Rs ${o.total()}")
-    row("Advance Payment", "Rs ${o.num("advance")}")
-    row("Remaining Balance", "Rs ${o.total() - o.num("advance")}")
-    row("Payment Status", if (o.paid()) "Paid" else "Pending")
-    row("Delivery Date", date(o.num("delivery")))
-    if (o.text("notes").isNotBlank()) { head("SPECIAL INSTRUCTIONS"); line(o.text("notes"), 30f) }
-    y += 20
-    line(vm.setting("footer", "Thank you for your order!"), 32f)
+    o.extras().forEach {
+        val title = o.text("x$it.t")
+        add(title.ifBlank { "Extra Item" }, listOf(o.text("x$it.d")), o.num("x$it.q"), o.num("x$it.p"))
+    }
+    return list
+}
+
+fun makeSlip(vm: OrderViewModel, o: Order): Bitmap {
+    val pic = Picture()
+    val c = pic.beginRecording(1240, 30000)
+    val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    fun text(s: String, x: Float, y: Float, w: Int, size: Float = 26f, bold: Boolean = false,
+             color: Int = Color.BLACK, right: Boolean = false): Float {
+        p.style = Paint.Style.FILL; p.textSize = size; p.color = color
+        p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        val l = StaticLayout.Builder.obtain(s, 0, s.length, p, w)
+            .setAlignment(if (right) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL).build()
+        c.save(); c.translate(x, y); l.draw(c); c.restore()
+        return l.height.toFloat()
+    }
+    fun box(l: Float, t: Float, r: Float, b: Float, color: Int, fill: Boolean = true) {
+        p.color = color; p.style = if (fill) Paint.Style.FILL else Paint.Style.STROKE
+        p.strokeWidth = 2f; c.drawRect(l, t, r, b, p)
+    }
+
+    val logo = runCatching {
+        vm.getApplication<android.app.Application>().assets.open("ma_logo.png").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+    if (logo != null) c.drawBitmap(logo, null, RectF(60f, 50f, 210f, 200f), Paint(Paint.FILTER_BITMAP_FLAG))
+    text("Agreement Slip", 560f, 70f, 620, 62f, true, NAVY, true)
+
+    var left = 220f
+    left += text(vm.setting("business", "MUGHAL ARTS"), 60f, left, 560, 34f, true)
+    left += text(vm.setting("address", "Kiyani Road Rawalpindi"), 60f, left, 560)
+    left += text("Phone: " + vm.setting("phone", "03455267175"), 60f, left, 560)
+    listOf("Date" to date(o.num("date")), "Slip #" to o.number(), "Delivery" to date(o.num("delivery")),
+        "Status" to if (o.paid()) "Paid" else "Pending").forEachIndexed { i, (k, v) ->
+        text(k, 750f, 220f + i * 38, 160, bold = true)
+        text(v, 910f, 220f + i * 38, 270, right = true)
+    }
+
+    var y = maxOf(left, 380f) + 20
+    box(60f, y, 620f, y + 50, NAVY)
+    text("Customer", 75f, y + 9, 500, bold = true, color = Color.WHITE)
+    y += 62
+    listOf("name" to "Name", "school" to "School", "contact" to "Contact", "address" to "Address").forEach { (k, label) ->
+        y += text("$label: ${o.text(k)}", 75f, y, 1090) + 4
+    }
+    y += 30
+
+    val xs = floatArrayOf(60f, 130f, 700f, 820f, 990f, 1180f)
+    fun row(cells: List<String>, header: Boolean = false) {
+        var h = 46f
+        if (header) box(60f, y, 1180f, y + h, NAVY)
+        cells.forEachIndexed { i, s ->
+            val used = text(s, xs[i] + 10, y + 8, (xs[i + 1] - xs[i] - 20).toInt(), 25f, header,
+                if (header) Color.WHITE else Color.BLACK, i > 1)
+            h = maxOf(h, used + 16)
+        }
+        for (i in 0..4) box(xs[i], y, xs[i + 1], y + h, GRID, false)
+        y += h
+    }
+    row(listOf("#", "Description", "Qty", "Unit Price", "Amount"), true)
+    val items = lines(o)
+    items.forEachIndexed { i, it ->
+        row(listOf("${i + 1}", it.name, "${it.qty}", "Rs ${it.price}", "Rs ${it.qty * it.price}"))
+    }
+    repeat(maxOf(0, 6 - items.size)) { row(listOf("", "", "", "", "")) }
+
+    val top = y
+    val note = text("Comments", 75f, top + 10, 600, bold = true)
+    val noteEnd = top + 20 + note + text(o.text("notes"), 75f, top + 14 + note, 610)
+    listOf("TOTAL" to o.total(), "ADVANCE" to o.num("advance"),
+        "BALANCE" to o.total() - o.num("advance")).forEach { (k, v) ->
+        if (k == "BALANCE") box(700f, y, 1180f, y + 56, 0xFFD0DAEA.toInt())
+        box(700f, y, 1180f, y + 56, GRID, false)
+        text(k, 715f, y + 12, 200, bold = true)
+        text("Rs $v", 900f, y + 12, 265, bold = true, right = true)
+        y += 56
+    }
+    y = maxOf(y, noteEnd)
+    box(60f, top, 700f, y, GRID, false)
+
+    y += 90
+    text("Authorized by ______________________", 60f, y, 640)
+    text("Date ______________", 780f, y, 400, right = true)
+    y += 80
+    val footer = vm.setting("footer", "Thank you for your order!")
+    box(60f, y, 1180f, y + 60, NAVY)
+    text(footer, 75f, y + 13, 1090, 28f, true, Color.WHITE)
+    y += 100
     pic.endRecording()
-    val bmp = Bitmap.createBitmap(1080, y.toInt() + 40, Bitmap.Config.ARGB_8888)
+    val bmp = Bitmap.createBitmap(1240, y.toInt(), Bitmap.Config.ARGB_8888)
     Canvas(bmp).apply { drawColor(Color.WHITE); drawPicture(pic) }
     return bmp
 }
