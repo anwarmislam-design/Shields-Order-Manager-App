@@ -63,6 +63,11 @@ class OrderViewModel(app: Application) : AndroidViewModel(app) {
         form.clear()
         show(o)
     }
+    fun delete(o: Order) {
+        orders = orders.filter { it["id"] != o["id"] }
+        prefs.edit().putString("orders", JSONArray(orders.map { JSONObject(it) }).toString()).apply()
+        screen = "orders"
+    }
     fun setting(k: String, def: String) = prefs.getString(k, def) ?: def
     fun setSetting(k: String, v: String) = prefs.edit().putString(k, v).apply()
 }

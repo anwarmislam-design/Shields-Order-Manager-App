@@ -275,6 +275,15 @@ fun SlipScreen(vm: OrderViewModel) {
         context.startActivity(Intent.createChooser(send, "Share Slip"))
     }
     OutlinedButton({ vm.edit(o) }, Modifier.fillMaxWidth()) { Text("Edit Order") }
+    var confirm by remember { mutableStateOf(false) }
+    OutlinedButton({ confirm = true }, Modifier.fillMaxWidth()) { Text("Delete Order", color = Color.Red) }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Delete ${o.number()}?") },
+        text = { Text("Ye order hamesha ke liye delete ho jayega.") },
+        confirmButton = { TextButton({ confirm = false; vm.delete(o) }) { Text("Delete", color = Color.Red) } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } }
+    )
     Image(bmp.asImageBitmap(), "Agreement Slip", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
 }
 
